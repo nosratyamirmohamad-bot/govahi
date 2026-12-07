@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>سامانه گواهی</title>
+<link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Lalezar&family=Vazirmatn:wght@400;600;800&display=swap">
+<style id="css">
+/* one column on phones; form beside live preview on wide screens */
+:root{--bg:#eef1f4;--card:#fff;--fg:#17212b;--muted:#5c6b7a;--line:#d3dae2;--accent:#14594f;--on:#fff;--bad:#a8322a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161c;--card:#19222b;--fg:#e8eef3;--muted:#98a8b6;--line:#2d3a46;--accent:#4fb3a2;--on:#07211d;--bad:#f08a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10161c;--card:#19222b;--fg:#e8eef3;--muted:#98a8b6;--line:#2d3a46;--accent:#4fb3a2;--on:#07211d;--bad:#f08a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.8 Vazirmatn,Tahoma,sans-serif}
+#root{direction:rtl;max-width:1100px;margin:auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
+p{margin:0 0 10px}.muted{color:var(--muted);font-size:13px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px;min-width:0}
+.cols{display:grid;gap:0 16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.cols{grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:8px}
+input,textarea,select{display:block;width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+input[type=range]{padding:0;border:0;accent-color:var(--accent)}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:7px;padding:8px 14px;border:1px solid var(--accent);background:var(--accent);color:var(--on)}
+button.alt{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+canvas{display:block;max-width:100%;height:auto}
+#preview,#certCanvas{display:block;max-width:100%;margin:auto;border:1px solid var(--line);border-radius:6px}
+#certCanvas{width:auto;max-height:85vh}#preview{width:auto;max-height:70vh}
+#preview.manual{touch-action:none;cursor:move}
+@media(max-width:859px){#previewBox{order:-1}}
+.seg{display:flex;gap:6px;margin-bottom:10px}.seg button{flex:1;background:transparent;color:var(--accent)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+#thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:12px}
+#thumbs button{display:block;padding:4px;background:transparent;color:var(--fg);border:2px solid var(--line);font-size:12px;font-weight:400}
+#thumbs button[aria-pressed=true]{border-color:var(--accent)}
+#thumbs canvas{width:100%;height:72px;object-fit:contain}
+#manual{margin-top:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+input[type=color]{height:38px;padding:3px}
+#crop{width:180px;aspect-ratio:3/4;margin:0 auto 10px;border:1px dashed var(--muted);border-radius:6px;touch-action:none;cursor:grab}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.link{direction:ltr;text-align:left;font-size:12px}
+#msg{color:var(--bad);margin-top:8px}
+</style>
+</head>
+<body>
+<template id="tpl">
+  <h1>سامانه گواهی</h1>
+  <p class="muted">صدور و مشاهده گواهی با کد QR</p>
+
+  <section id="view" class="box" hidden>
+    <p id="viewStatus"></p>
+    <canvas id="certCanvas" width="1600" height="1130"></canvas>
+    <div class="row" style="margin-top:12px">
+      <button id="dl">دانلود تصویر گواهی</button>
+      <button id="copy" class="alt">کپی لینک</button>
+      <button id="back" class="alt">بازگشت</button>
+    </div>
+    <input id="viewLink" class="link" readonly aria-label="لینک گواهی" style="margin-top:8px">
+  </section>
+
+  <section id="lookup" class="box">
+    <h2>مشاهده گواهی</h2>
+    <label>کد گواهی<input id="code" class="link" placeholder="c-xxxxxxxx"></label>
+    <button id="find">نمایش</button>
+    <p id="findMsg" class="muted"></p>
+  </section>
+
+  <form id="login" class="box" hidden>
+    <h2 id="loginTitle">ورود مدیر</h2>
+    <label>توکن گیت‌هاب<input id="password" type="password" autocomplete="current-password" dir="ltr"></label>
+    <button>ورود</button>
+    <p id="loginMsg" class="muted" role="status"></p>
+  </form>
+
+  <div id="admin" hidden>
+    <div class="cols">
+      <form id="form" class="box">
+        <h2>گواهی جدید</h2>
+        <div class="seg" id="modes"><button type="button" data-v="ready">طرح‌های آماده</button><button type="button" data-v="custom">طراحی دستی</button></div>
+        <div class="seg" id="orients"><button type="button" data-v="l">افقی</button><button type="button" data-v="p">عمودی</button></div>
+        <div id="thumbs"></div>
+        <label>عنوان گواهی<input id="title" value="گواهی پایان دوره" maxlength="50"></label>
+        <label>نام و نام خانوادگی<input id="name" maxlength="45"></label>
+        <label>متن گواهی<textarea id="body" rows="3" maxlength="220">دوره آموزشی را با موفقیت به پایان رسانده است.</textarea></label>
+        <label>صادرکننده (نام خودتان یا مجموعه‌تان)<input id="issuer" maxlength="45"></label>
+        <label>تاریخ<input id="date" maxlength="20"></label>
+        <label>عکس<input id="file" type="file" accept="image/*"></label>
+        <div id="editor" hidden>
+          <canvas id="crop" width="360" height="480" aria-label="برای جابه‌جایی عکس بکشید"></canvas>
+          <label>بزرگ‌نمایی<input id="zoom" type="range" min="1" max="4" step="0.01" value="1"></label>
+          <label>روشنایی<input id="bright" type="range" min="-80" max="80" value="0"></label>
+          <label>کنتراست<input id="contrast" type="range" min="0.5" max="1.8" step="0.01" value="1"></label>
+          <div class="row" style="margin-bottom:12px">
+            <button type="button" class="alt" id="rotate">چرخش</button>
+            <button type="button" class="alt" id="gray">سیاه‌وسفید</button>
+            <button type="button" class="alt" id="reset">بازنشانی</button>
+          </div>
+        </div>
+        <button id="issue">صدور گواهی</button>
+        <p id="msg" role="status"></p>
+      </form>
+      <section class="box" id="previewBox">
+        <h2>پیش‌نمایش</h2>
+        <canvas id="preview" width="1600" height="1130"></canvas>
+        <div id="manual" hidden>
+          <p class="muted">هر بخش را روی تصویر بگیرید و بکشید. تنظیمات همان بخش پایین است.</p>
+          <div class="row" style="margin-bottom:10px">
+            <button type="button" class="alt" id="addText">+ متن</button>
+            <button type="button" class="alt" id="addImg">+ لوگو / امضا</button>
+            <button type="button" class="alt" id="resetDesign">شروع از اول</button>
+            <input type="file" id="imgFile" accept="image/*" hidden>
+          </div>
+          <label>بخش انتخاب‌شده<select id="elSel"></select></label>
+          <label id="elTextWrap">نوشته<input id="elText" maxlength="120"></label>
+          <label>اندازه<input id="elSize" type="range" min="1" max="100"></label>
+          <div class="two" id="elStyle">
+            <label>رنگ<input type="color" id="elColor"></label>
+            <label>فونت<select id="elFont"><option value="Vazirmatn">وزیر</option><option value="Amiri">امیری (کلاسیک)</option><option value="Lalezar">لاله‌زار (درشت)</option></select></label>
+          </div>
+          <button type="button" class="alt" id="elHide">پنهان کردن</button>
+          <h2 style="margin-top:16px">زمینه و قاب</h2>
+          <div class="two">
+            <label>رنگ زمینه<input type="color" id="bgColor"></label>
+            <label>رنگ قاب<input type="color" id="frameColor"></label>
+          </div>
+          <label>نوع قاب<select id="frame"><option value="none">بدون قاب</option><option value="single">ساده</option><option value="double">دوخطه</option><option value="royal">سلطنتی</option></select></label>
+          <label>تصویر زمینه از گوشی یا کامپیوتر<input type="file" id="bgFile" accept="image/*"></label>
+          <button type="button" class="alt" id="bgClear">حذف تصویر زمینه</button>
+        </div>
+      </section>
+    </div>
+    <section class="box">
+      <h2>گواهی‌های صادرشده</h2>
+      <ul id="list"></ul>
+    </section>
+    <p><button type="button" class="alt" id="logout" style="margin-top:16px">خروج</button></p>
+  </div>
+</template>
+<div id="root"></div>
+<script id="lib" src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>window.qrcode||document.write('<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"><\/script>')</script>
+<script id="app">
+(function(){
+const $=id=>document.getElementById(id);
+$('root').replaceChildren($('tpl').content.cloneNode(true));
+const state={certs:[],images:{}};
+let isAdmin=false,current=null;
+const img=src=>new Promise(r=>{if(!src)return r(null);const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src});
+/* ---- storage: files in your own GitHub repository ---- */
+const OWNER=location.hostname.split('.')[0];
+const REPO=location.pathname.split('/')[1]&&!location.pathname.split('/')[1].endsWith('.html')?location.pathname.split('/')[1]:location.hostname;
+const BASE='https://api.github.com/repos/'+OWNER+'/'+REPO;
+const memory={};
+let token='';try{token=localStorage.getItem('gh-token')||''}catch(e){}
+const linkOf=id=>location.origin+location.pathname+'#'+id;
+function gh(path,options={},raw){
+  const headers={Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'};
+  if(token)headers.Authorization='Bearer '+token;
+  return fetch(BASE+path,{...options,headers,cache:'no-store'}).catch(()=>{throw new Error('ارتباط با گیت‌هاب برقرار نشد. اینترنت را بررسی کنید.')});
+}
+function b64(text){
+  let s='';for(const b of new TextEncoder().encode(text))s+=String.fromCharCode(b);return btoa(s);
+}
+const fail=r=>new Error(r.status===401?'توکن اشتباه یا منقضی است.':r.status===403||r.status===404?'دسترسی نیست. دسترسی Contents توکن را بررسی کنید.':'ذخیره انجام نشد ('+r.status+').');
+async function api(a,body,query){
+  if(a==='status')return {admin:!!token};
+  if(a==='login'){
+    token=body.password.trim();
+    const r=await gh('');const j=r.ok?await r.json():null;
+    if(!j||!j.permissions||!j.permissions.push){token='';throw r.ok?new Error('این توکن اجازه نوشتن ندارد.'):fail(r)}
+    try{localStorage.setItem('gh-token',token)}catch(e){}
+    return {};
+  }
+  if(a==='logout'){token='';try{localStorage.removeItem('gh-token')}catch(e){}return {}}
+  if(a==='cert'){
+    const id=decodeURIComponent(query.split('=')[1]);
+    if(!/^c-[a-z0-9]{8}$/.test(id))throw new Error('کد نامعتبر است.');
+    if(memory[id])return memory[id];
+    let r=await fetch('data/'+id+'.json',{cache:'no-store'}).catch(()=>null);
+    if(!r||!r.ok)r=await gh('/contents/data/'+id+'.json',{},true).catch(()=>null);
+    if(!r||!r.ok)throw new Error('گواهی پیدا نشد. اگر تازه صادر شده، دو دقیقه بعد دوباره امتحان کنید.');
+    return r.json();
+  }
+  if(a==='save'){
+    const id=body.cert.id;
+    const r=await gh('/contents/data/'+id+'.json',{method:'PUT',body:JSON.stringify({message:'certificate '+id,content:b64(JSON.stringify(body))})});
+    if(!r.ok)throw fail(r);
+    memory[id]=body;return {};
+  }
+  if(a==='list'){
+    const r=await gh('/contents/data');
+    if(r.status===404)return [];
+    if(!r.ok)throw fail(r);
+    const files=(await r.json()).filter(f=>/^c-[a-z0-9]{8}\.json$/.test(f.name));
+    return Promise.all(files.map(async f=>{
+      const id=f.name.slice(0,-5);
+      try{const rec=await api('cert',null,'&id='+id);return {id,name:rec.cert.name,date:rec.cert.date}}catch(e){return {id,name:id,date:''}}
+    }));
+  }
+  if(a==='delete'){
+    const path='/contents/data/'+body.id+'.json';
+    const g=await gh(path);if(!g.ok)throw fail(g);
+    const r=await gh(path,{method:'DELETE',body:JSON.stringify({message:'delete '+body.id,sha:(await g.json()).sha})});
+    if(!r.ok)throw fail(r);
+    delete memory[body.id];return {};
+  }
+}
+const cache={};
+const load=src=>{if(!src)return Promise.resolve(null);return cache[src]||(cache[src]=img(src))};
+function wrap(x,text,max){
+  const out=[];let line='';
+  for(const w of text.split(/\s+/)){
+    const t=line?line+' '+w:w;
+    if(line&&x.measureText(t).width>max){out.push(line);line=w}else line=t;
+  }
+  if(line)out.push(line);return out;
+}
+let fontsReady;
+function fonts(){
+  return fontsReady||(fontsReady=Promise.race([Promise.all(['400 40px Vazirmatn','800 40px Vazirmatn','700 40px Amiri','400 40px Amiri','400 40px Lalezar'].map(f=>document.fonts.load(f,'گواهی'))).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]));
+}
+function write(x,s,cx,y,px,font,weight,color,max,dir){
+  x.direction=dir||'rtl';x.textAlign='center';x.textBaseline='alphabetic';
+  x.font=weight+' '+px+'px '+font+', Tahoma';x.fillStyle=color;x.fillText(s,cx,y,max);
+}
+function qr(x,id,left,top,size){
+  x.fillStyle='#fff';x.fillRect(left,top,size,size);
+  if(id&&window.qrcode){
+    const q=window.qrcode(0,'M');q.addData(linkOf(id));q.make();
+    const n=q.getModuleCount(),m=size/(n+4);x.fillStyle='#000';
+    for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(left+(k+2)*m,top+(r+2)*m,m+.5,m+.5);
+  }else{x.strokeStyle='#999';x.lineWidth=2;x.strokeRect(left,top,size,size);write(x,'QR',left+size/2,top+size/2+14,40,'Vazirmatn',800,'#999',size)}
+}
+function gold(x,W,H){
+  const g=x.createLinearGradient(0,0,W,H);
+  ['#8a6420','#e9cd7e','#a87b2a','#f6e2a0','#8a6420'].forEach((c,i)=>g.addColorStop(i/4,c));return g;
+}
+const box=(x,m,W,H,w,style)=>{x.strokeStyle=style;x.lineWidth=w;x.strokeRect(m,m,W-2*m,H-2*m)};
+function corners(W,H,m,fn,x){
+  [[m,m,1,1],[W-m,m,-1,1],[m,H-m,1,-1],[W-m,H-m,-1,-1]].forEach(([px,py,sx,sy])=>{x.save();x.translate(px,py);x.scale(sx,sy);fn();x.restore()});
+}
+function guilloche(x,cx,cy,R,color,alpha){
+  x.save();x.translate(cx,cy);x.strokeStyle=color;x.globalAlpha=alpha;x.lineWidth=1.2;
+  for(let j=0;j<5;j++){x.beginPath();for(let t=0;t<=720;t++){const a=t*Math.PI/360,r=R*(1-j*.14)+R*.09*Math.sin(a*24+j);x[t?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a))}x.stroke()}
+  x.restore();
+}
+function star(x,cx,cy,r,inner,n){
+  x.beginPath();for(let i=0;i<n*2;i++){const a=i*Math.PI/n-Math.PI/2,d=i%2?inner:r;x[i?'lineTo':'moveTo'](cx+d*Math.cos(a),cy+d*Math.sin(a))}x.closePath();
+}
+function medal(x,cx,cy,W,H){
+  const g=gold(x,W,H);
+  x.fillStyle=g;[[-1],[1]].forEach(([d])=>{x.beginPath();x.moveTo(cx+d*8,cy+30);x.lineTo(cx+d*62,cy+112);x.lineTo(cx+d*36,cy+106);x.lineTo(cx+d*24,cy+130);x.lineTo(cx-d*8,cy+50);x.fill()});
+  star(x,cx,cy,78,68,32);x.fill();
+  x.strokeStyle='#fff8dc';x.lineWidth=3;x.beginPath();x.arc(cx,cy,56,0,7);x.stroke();
+  x.fillStyle='#fff8dc';star(x,cx,cy,34,14,8);x.fill();
+}
+const THEMES={
+  royal:{name:'سلطنتی',accent:'#8a6420',ink:'#2b2112',soft:'#6d5c3f',
+    bg(x,W,H){
+      const g=x.createRadialGradient(W/2,H/2,100,W/2,H/2,W*.8);g.addColorStop(0,'#fffdf6');g.addColorStop(1,'#f1e4c3');x.fillStyle=g;x.fillRect(0,0,W,H);
+      guilloche(x,W/2,H/2,330,'#a87b2a',.16);
+      box(x,32,W,H,22,gold(x,W,H));box(x,56,W,H,2,'#a87b2a');box(x,70,W,H,6,gold(x,W,H));
+      corners(W,H,70,()=>{x.strokeStyle=gold(x,W,H);x.lineWidth=4;for(const r of [40,70,100]){x.beginPath();x.arc(0,0,r,0,Math.PI/2);x.stroke()}x.fillStyle=gold(x,W,H);star(x,52,52,24,9,8);x.fill()},x);
+    }},
+  navy:{name:'شب طلایی',accent:'#e9cd7e',ink:'#ffffff',soft:'#c9d3e6',
+    bg(x,W,H){
+      const g=x.createRadialGradient(W/2,H*.4,50,W/2,H/2,W*.85);g.addColorStop(0,'#1c3260');g.addColorStop(1,'#070d1f');x.fillStyle=g;x.fillRect(0,0,W,H);
+      guilloche(x,W/2,H/2,380,'#e9cd7e',.09);
+      box(x,40,W,H,8,gold(x,W,H));box(x,62,W,H,2,'#c9a24e');
+      corners(W,H,40,()=>{x.strokeStyle=gold(x,W,H);x.lineWidth=3;for(let i=0;i<=6;i++){const a=i*Math.PI/12;x.beginPath();x.moveTo(0,0);x.lineTo(130*Math.cos(a),130*Math.sin(a));x.stroke()}x.beginPath();x.arc(0,0,130,0,Math.PI/2);x.stroke()},x);
+    }},
+  persian:{name:'کاشی ایرانی',accent:'#0f4c75',ink:'#10293b',soft:'#456274',
+    bg(x,W,H){
+      x.fillStyle='#fbf7ec';x.fillRect(0,0,W,H);guilloche(x,W/2,H/2,340,'#1b8a8f',.13);
+      x.fillStyle='#0f4c75';x.fillRect(0,0,W,86);x.fillRect(0,H-86,W,86);x.fillRect(0,0,86,H);x.fillRect(W-86,0,86,H);
+      const tile=(cx,cy)=>{x.fillStyle='#2bb3b1';star(x,cx,cy,33,25,8);x.fill();x.fillStyle='#f3d98b';star(x,cx,cy,16,7,8);x.fill()};
+      const nx=Math.round((W-86)/74),ny=Math.round((H-86)/74);
+      for(let i=0;i<=nx;i++){const p=43+i*(W-86)/nx;tile(p,43);tile(p,H-43)}
+      for(let i=1;i<ny;i++){const p=43+i*(H-86)/ny;tile(43,p);tile(W-43,p)}
+      box(x,92,W,H,6,gold(x,W,H));box(x,106,W,H,2,'#0f4c75');
+    }},
+  emerald:{name:'زمرد مدرن',accent:'#0d5c4a',ink:'#13231f',soft:'#52665f',
+    bg(x,W,H){
+      x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+      const tri=(pts,fill)=>{x.fillStyle=fill;x.beginPath();pts.forEach((p,i)=>x[i?'lineTo':'moveTo'](p[0],p[1]));x.fill()};
+      tri([[W,0],[W-430,0],[W,330]],gold(x,W,H));tri([[W,0],[W-390,0],[W,300]],'#0d5c4a');tri([[W,0],[W-230,0],[W,180]],'#14806a');
+      tri([[0,H],[430,H],[0,H-330]],gold(x,W,H));tri([[0,H],[390,H],[0,H-300]],'#0d5c4a');tri([[0,H],[230,H],[0,H-180]],'#14806a');
+      box(x,48,W,H,2,gold(x,W,H));
+    }},
+  simple:{name:'ساده',accent:'#14594f',ink:'#111111',soft:'#555555',
+    bg(x,W,H,c){x.fillStyle='#fff';x.fillRect(0,0,W,H);box(x,30,W,H,26,c.color);box(x,66,W,H,3,c.color)}}
+};
+function drawReady(x,W,H,c,photo){
+  const t=THEMES[c.tpl]||THEMES.simple,P=H>W,accent=t===THEMES.simple?c.color:t.accent;
+  t.bg(x,W,H,c);
+  write(x,c.title,W/2,P?270:220,P?78:86,'Amiri',700,accent,W-380);
+  const cx=!P&&photo?940:W/2,max=P?820:(photo?940:1180);
+  write(x,'بدین وسیله گواهی می‌شود',cx,P?355:315,32,'Vazirmatn',400,t.soft,max);
+  const ny=P?(photo?850:640):430;
+  write(x,c.name||'نام و نام خانوادگی',cx,ny,70,'Amiri',700,t.ink,max);
+  const g=gold(x,W,H);x.strokeStyle=g;x.lineWidth=3;x.beginPath();x.moveTo(cx-260,ny+38);x.lineTo(cx-24,ny+38);x.moveTo(cx+24,ny+38);x.lineTo(cx+260,ny+38);x.stroke();x.fillStyle=g;star(x,cx,ny+38,14,6,8);x.fill();
+  x.font='400 34px Vazirmatn, Tahoma';
+  wrap(x,c.body,max).slice(0,P?5:3).forEach((l,i)=>write(x,l,cx,ny+110+i*60,34,'Vazirmatn',400,t.ink,max));
+  if(photo){
+    const [l,tp]=P?[W/2-130,400]:[170,300];
+    x.drawImage(photo,l,tp,260,347);x.strokeStyle=g;x.lineWidth=7;x.strokeRect(l,tp,260,347);
+  }
+  const q=P?[160,1190]:[170,750];qr(x,c.id,q[0],q[1],220);
+  write(x,c.id||'c-preview',q[0]+110,q[1]+255,24,'Vazirmatn',400,t.soft,260,'ltr');
+  if(t!==THEMES.simple)medal(x,P?W/2:800,P?1285:860,W,H);
+  const ix=P?850:1260,iy=P?1260:840;
+  write(x,'صادرکننده',ix,iy,28,'Vazirmatn',400,t.soft,300);
+  write(x,c.issuer||'—',ix,iy+62,40,'Amiri',700,t.ink,P?280:380);
+  write(x,'تاریخ: '+c.date,ix,iy+122,28,'Vazirmatn',400,t.soft,300);
+}
+function defaultDesign(){
+  const t=(k,x,y,s,color,font)=>({k,x,y,s,color,font});
+  return {bg:'#ffffff',bgImg:'',frame:'double',fc:'#a87b2a',els:[
+    t('title',.5,.18,80,'#8a6420','Amiri'),t('name',.5,.40,66,'#111111','Amiri'),t('body',.5,.52,34,'#333333','Vazirmatn'),
+    t('issuer',.76,.80,40,'#111111','Vazirmatn'),t('date',.5,.84,30,'#444444','Vazirmatn'),
+    {k:'photo',x:.16,y:.42,s:240},{k:'qr',x:.17,y:.79,s:220}]};
+}
+function drawCustom(x,W,H,c,photo,images,bg,boxes){
+  const d=c.design;
+  x.fillStyle=d.bg;x.fillRect(0,0,W,H);
+  if(bg){const s=Math.max(W/bg.width,H/bg.height);x.drawImage(bg,(W-bg.width*s)/2,(H-bg.height*s)/2,bg.width*s,bg.height*s)}
+  if(d.frame==='single')box(x,36,W,H,14,d.fc);
+  if(d.frame==='double'){box(x,32,W,H,18,d.fc);box(x,62,W,H,3,d.fc)}
+  if(d.frame==='royal'){box(x,32,W,H,16,d.fc);box(x,54,W,H,3,d.fc);corners(W,H,54,()=>{x.strokeStyle=d.fc;x.lineWidth=4;for(const r of [40,75,110]){x.beginPath();x.arc(0,0,r,0,Math.PI/2);x.stroke()}x.fillStyle=d.fc;star(x,56,56,24,9,8);x.fill()},x)}
+  d.els.forEach((e,i)=>{
+    if(e.off)return;
+    const cx=e.x*W,cy=e.y*H;let w,h;
+    if(e.k==='qr'){w=h=e.s;qr(x,c.id,cx-w/2,cy-h/2,w);write(x,c.id||'c-preview',cx,cy+h/2+30,22,'Vazirmatn',400,'#555',w,'ltr')}
+    else if(e.k==='photo'){
+      w=e.s;h=e.s*4/3;
+      if(photo)x.drawImage(photo,cx-w/2,cy-h/2,w,h);
+      else if(!c.id){x.strokeStyle='#999';x.lineWidth=2;x.strokeRect(cx-w/2,cy-h/2,w,h);write(x,'عکس',cx,cy,36,'Vazirmatn',400,'#999',w)}
+      else return;
+    }else if(e.k==='img'){
+      const p=images[e.img];if(!p)return;w=e.s;h=e.s*p.height/p.width;x.drawImage(p,cx-w/2,cy-h/2,w,h);
+    }else{
+      const s={title:c.title,name:c.name||'نام و نام خانوادگی',body:c.body,issuer:c.issuer||'صادرکننده',date:'تاریخ: '+c.date,text:e.text}[e.k]||'';
+      const weight=e.k==='body'||e.k==='date'?400:(e.font==='Lalezar'?400:700),max=Math.min(W-160,e.k==='body'?W*.65:W*.8);
+      x.font=weight+' '+e.s+'px '+e.font+', Tahoma';
+      const lines=e.k==='body'?wrap(x,s,max).slice(0,6):[s],lh=e.s*1.7;
+      w=Math.min(max,Math.max(40,...lines.map(l=>x.measureText(l).width)));h=lines.length*lh;
+      lines.forEach((l,j)=>write(x,l,cx,cy-h/2+lh*j+e.s*1.15,e.s,e.font,weight,e.color,max));
+    }
+    if(boxes)boxes.push({i,x:cx-w/2,y:cy-h/2,w,h});
+  });
+}
+async function draw(canvas,c,pool,boxes,selected){
+  const turn=canvas.turn=(canvas.turn||0)+1;
+  await fonts();
+  const photo=await load(c.photo),images={};let bg=null;
+  if(c.tpl==='custom'){
+    for(const e of c.design.els)if(e.k==='img')images[e.img]=await load(pool&&pool[e.img]);
+    if(c.design.bgImg)bg=await load(pool&&pool[c.design.bgImg]);
+  }
+  if(turn!==canvas.turn)return;
+  const P=c.orient==='p',W=P?1130:1600,H=P?1600:1130;
+  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+  const x=canvas.getContext('2d');
+  if(boxes)boxes.length=0;
+  if(c.tpl==='custom'){
+    drawCustom(x,W,H,c,photo,images,bg,boxes);
+    const b=boxes&&boxes.find(b=>b.i===selected);
+    if(b){x.save();x.setLineDash([14,10]);x.lineWidth=4;x.strokeStyle='#e0398c';x.strokeRect(b.x-8,b.y-8,b.w+16,b.h+16);x.restore()}
+  }else drawReady(x,W,H,c,photo);
+}
+
+/* ---- viewing ---- */
+async function route(){
+  const id=location.hash.slice(1);
+  let rec=null,error='';
+  if(id){try{rec=await api('cert',null,'&id='+encodeURIComponent(id))}catch(e){error=e.message}}
+  if(id!==location.hash.slice(1))return;
+  current=rec&&rec.cert;
+  $('view').hidden=!current;
+  $('lookup').hidden=!!current||isAdmin;
+  $('admin').hidden=!!current||!isAdmin;
+  $('login').hidden=!!current||isAdmin||!!id;
+  $('findMsg').textContent=error;
+  if(current){
+    $('viewStatus').textContent='✓ این گواهی توسط «'+current.issuer+'» در این سایت ثبت شده است.';
+    $('viewLink').value=linkOf(current.id);
+    draw($('certCanvas'),current,rec.images);
+  }
+}
+$('find').onclick=()=>{location.hash=$('code').value.trim().replace(/^.*#/,'')};
+$('back').onclick=()=>{history.pushState(null,'',location.pathname);route()};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('viewLink').value);$('copy').textContent='کپی شد'}catch(e){$('viewLink').select()}
+};
+$('dl').onclick=()=>$('certCanvas').toBlob(b=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=current.id+'.png';document.body.append(a);a.click();a.remove();
+});
+addEventListener('hashchange',route);
+
+/* ---- photo editor ---- */
+let src=null,ed;
+const fresh=()=>({zoom:1,bright:0,contrast:1,rot:0,gray:false,dx:0,dy:0});
+ed=fresh();
+function paint(){
+  const cv=$('crop'),x=cv.getContext('2d',{willReadFrequently:true}),W=cv.width,H=cv.height;
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const side=ed.rot%180!==0,iw=side?src.height:src.width,ih=side?src.width:src.height;
+  const s=Math.max(W/iw,H/ih)*ed.zoom,mx=(iw*s-W)/2,my=(ih*s-H)/2;
+  ed.dx=Math.max(-mx,Math.min(mx,ed.dx));ed.dy=Math.max(-my,Math.min(my,ed.dy));
+  x.save();x.translate(W/2+ed.dx,H/2+ed.dy);x.rotate(ed.rot*Math.PI/180);
+  x.drawImage(src,-src.width*s/2,-src.height*s/2,src.width*s,src.height*s);x.restore();
+  const d=x.getImageData(0,0,W,H),p=d.data;
+  for(let i=0;i<p.length;i+=4){
+    if(ed.gray){const g=.3*p[i]+.59*p[i+1]+.11*p[i+2];p[i]=p[i+1]=p[i+2]=g}
+    for(let k=0;k<3;k++)p[i+k]=(p[i+k]-128)*ed.contrast+128+ed.bright;
+  }
+  x.putImageData(d,0,0);
+}
+const formData=()=>({title:$('title').value.trim(),name:$('name').value.trim(),body:$('body').value.trim(),issuer:$('issuer').value.trim(),date:$('date').value.trim(),color:'#14594f',photo:src?$('crop').toDataURL('image/jpeg',.82):'',tpl:mode==='custom'?'custom':tpl,orient,...(mode==='custom'?{design}:{})});
+let timer;
+const refresh=()=>{clearTimeout(timer);timer=setTimeout(preview,60)};
+const update=()=>{if(src)paint();refresh()};
+$('form').addEventListener('input',e=>{
+  if(e.target.id==='file')return;
+  if(['zoom','bright','contrast'].includes(e.target.id))ed[e.target.id]=+e.target.value;
+  update();
+});
+const sync=()=>{for(const k of ['zoom','bright','contrast'])$(k).value=ed[k]};
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  const url=URL.createObjectURL(f),i=await img(url);URL.revokeObjectURL(url);
+  if(!i){$('msg').textContent='این فایل باز نشد. عکس JPG یا PNG انتخاب کنید.';return}
+  src=i;ed=fresh();sync();$('editor').hidden=false;$('msg').textContent='';update();
+};
+$('rotate').onclick=()=>{ed.rot=(ed.rot+90)%360;update()};
+$('gray').onclick=()=>{ed.gray=!ed.gray;update()};
+$('reset').onclick=()=>{ed=fresh();sync();update()};
+let drag=null;
+$('crop').onpointerdown=e=>{drag=[e.clientX,e.clientY];$('crop').setPointerCapture(e.pointerId)};
+$('crop').onpointermove=e=>{
+  if(!drag)return;const k=$('crop').width/$('crop').clientWidth;
+  ed.dx+=(e.clientX-drag[0])*k;ed.dy+=(e.clientY-drag[1])*k;drag=[e.clientX,e.clientY];update();
+};
+$('crop').onpointerup=$('crop').onpointercancel=()=>{drag=null};
+
+/* ---- templates, orientation and the manual designer ---- */
+state.images=state.images||{};
+const pool={...state.images},boxes=[];
+let mode='ready',tpl='royal',orient='l',sel=0;
+const last=state.certs.find(c=>c.tpl==='custom');
+let design=last?JSON.parse(JSON.stringify(last.design)):defaultDesign();
+try{
+  const d=JSON.parse(localStorage.getItem('design'));
+  if(d&&d.design){design=d.design;Object.assign(pool,d.images)}
+}catch(e){}
+function keep(){
+  try{const images={};for(const k of keys(design))images[k]=pool[k];localStorage.setItem('design',JSON.stringify({design,images}))}catch(e){}
+}
+const keys=d=>[d.bgImg,...d.els.map(e=>e.img)].filter(Boolean);
+function used(certs){
+  const out={};for(const c of certs)if(c.design)for(const k of keys(c.design))out[k]=pool[k];return out;
+}
+function preview(){draw($('preview'),formData(),pool,boxes,mode==='custom'?sel:-1)}
+const LABEL={title:'عنوان',name:'نام',body:'متن گواهی',issuer:'صادرکننده',date:'تاریخ',photo:'عکس',qr:'کد QR',text:'متن دلخواه',img:'لوگو / امضا'};
+const range=e=>e.k==='photo'?[100,700]:e.k==='qr'?[160,420]:e.k==='img'?[60,900]:[18,180];
+function panel(){
+  const list=$('elSel');list.replaceChildren(...design.els.map((e,i)=>new Option(LABEL[e.k]+(e.k==='text'?': '+e.text:'')+(e.off?' (پنهان)':''),i)));
+  list.value=sel;
+  const e=design.els[sel],isText=!['photo','qr','img'].includes(e.k);
+  $('elTextWrap').hidden=e.k!=='text';$('elText').value=e.text||'';
+  $('elStyle').hidden=!isText;if(isText){$('elColor').value=e.color;$('elFont').value=e.font}
+  const [a,b]=range(e);$('elSize').min=a;$('elSize').max=b;$('elSize').value=e.s;
+  $('elHide').hidden=e.k==='qr';
+  $('elHide').textContent=(e.k==='text'||e.k==='img')?'حذف این بخش':(e.off?'نمایش دوباره':'پنهان کردن');
+  $('bgColor').value=design.bg;$('frameColor').value=design.fc;$('frame').value=design.frame;
+}
+function changed(){keep();preview()}
+$('elSel').onchange=()=>{sel=+$('elSel').value;panel();preview()};
+$('elText').oninput=()=>{design.els[sel].text=$('elText').value;changed()};
+$('elSize').oninput=()=>{design.els[sel].s=+$('elSize').value;changed()};
+$('elColor').oninput=()=>{design.els[sel].color=$('elColor').value;changed()};
+$('elFont').onchange=()=>{design.els[sel].font=$('elFont').value;changed()};
+$('elHide').onclick=()=>{
+  const e=design.els[sel];
+  if(e.k==='text'||e.k==='img'){design.els.splice(sel,1);sel=0}else e.off=!e.off;
+  panel();changed();
+};
+$('bgColor').oninput=()=>{design.bg=$('bgColor').value;changed()};
+$('frameColor').oninput=()=>{design.fc=$('frameColor').value;changed()};
+$('frame').onchange=()=>{design.frame=$('frame').value;changed()};
+$('addText').onclick=()=>{
+  if(design.els.length>=20)return;
+  design.els.push({k:'text',text:'متن جدید',x:.5,y:.67,s:40,color:'#222222',font:'Vazirmatn'});sel=design.els.length-1;panel();changed();
+};
+async function shrink(file,max,type){
+  const url=URL.createObjectURL(file),i=await img(url);URL.revokeObjectURL(url);
+  if(!i){$('msg').textContent='این تصویر باز نشد.';return null}
+  const s=Math.min(1,max/Math.max(i.width,i.height)),cv=document.createElement('canvas');
+  cv.width=Math.round(i.width*s);cv.height=Math.round(i.height*s);cv.getContext('2d').drawImage(i,0,0,cv.width,cv.height);
+  const data=cv.toDataURL(type,.8);
+  let h=0;for(let n=0;n<data.length;n++)h=(h*31+data.charCodeAt(n))|0;
+  const key='i'+(h>>>0).toString(36)+data.length.toString(36);pool[key]=data;return key;
+}
+$('addImg').onclick=()=>$('imgFile').click();
+$('imgFile').onchange=async()=>{
+  const f=$('imgFile').files[0];$('imgFile').value='';if(!f||design.els.length>=20)return;
+  const key=await shrink(f,420,'image/png');if(!key)return;
+  design.els.push({k:'img',img:key,x:.5,y:.72,s:220});sel=design.els.length-1;panel();changed();
+};
+$('bgFile').onchange=async()=>{
+  const f=$('bgFile').files[0];$('bgFile').value='';if(!f)return;
+  const key=await shrink(f,1600,'image/jpeg');if(!key)return;
+  design.bgImg=key;changed();
+};
+$('bgClear').onclick=()=>{design.bgImg='';changed()};
+$('resetDesign').onclick=()=>{
+  const b=$('resetDesign');
+  if(!b.dataset.sure){b.dataset.sure=1;b.textContent='طرح پاک شود؟ دوباره بزنید';return}
+  delete b.dataset.sure;b.textContent='شروع از اول';design=defaultDesign();sel=0;panel();changed();
+};
+let move=null;
+const point=ev=>{const cv=$('preview'),r=cv.getBoundingClientRect();return [(ev.clientX-r.left)*cv.width/r.width,(ev.clientY-r.top)*cv.height/r.height]};
+$('preview').onpointerdown=ev=>{
+  if(mode!=='custom')return;
+  const [px,py]=point(ev),hit=[...boxes].reverse().find(b=>px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h);
+  if(!hit)return;
+  sel=hit.i;const e=design.els[sel];move={dx:e.x*$('preview').width-px,dy:e.y*$('preview').height-py};
+  $('preview').setPointerCapture(ev.pointerId);panel();preview();
+};
+$('preview').onpointermove=ev=>{
+  if(!move)return;const [px,py]=point(ev),e=design.els[sel],cv=$('preview');
+  e.x=Math.max(0,Math.min(1,(px+move.dx)/cv.width));e.y=Math.max(0,Math.min(1,(py+move.dy)/cv.height));preview();
+};
+$('preview').onpointerup=$('preview').onpointercancel=()=>{if(move)keep();move=null};
+function press(group,v){for(const b of $(group).querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v===v)}
+function thumbs(){
+  for(const b of $('thumbs').children){
+    draw(b.firstChild,{title:'گواهی',name:'نام شما',body:'',issuer:'صادرکننده',date:'',color:'#14594f',tpl:b.dataset.v,orient});
+  }
+}
+function chooser(){
+  press('modes',mode);press('orients',orient);press('thumbs',tpl);
+  $('thumbs').hidden=mode!=='ready';$('manual').hidden=mode!=='custom';
+  $('preview').classList.toggle('manual',mode==='custom');
+  if(mode==='custom')panel();
+  preview();thumbs();
+}
+for(const [k,t] of Object.entries(THEMES)){
+  const b=document.createElement('button'),cv=document.createElement('canvas');
+  b.type='button';b.dataset.v=k;b.append(cv,t.name);
+  b.onclick=()=>{tpl=k;press('thumbs',tpl);preview()};$('thumbs').append(b);
+}
+for(const b of $('modes').children)b.onclick=()=>{mode=b.dataset.v;chooser()};
+for(const b of $('orients').children)b.onclick=()=>{orient=b.dataset.v;chooser()};
+
+/* ---- saving on the host ---- */
+$('form').onsubmit=async e=>{
+  e.preventDefault();
+  const c=formData();
+  if(!c.name||!c.issuer){$('msg').textContent='نام دریافت‌کننده و صادرکننده را بنویسید.';return}
+  c.id='c-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+  $('issue').disabled=true;$('msg').textContent='در حال ذخیره…';
+  try{
+    await api('save',{cert:c,images:used([c])});
+    $('msg').textContent='';location.hash=c.id;list();scrollTo(0,0);
+  }catch(err){$('msg').textContent=err.message}
+  $('issue').disabled=false;
+};
+async function list(){
+  const ul=$('list');let certs;
+  try{certs=await api('list')}catch(e){$('msg').textContent=e.message;return}
+  ul.replaceChildren();
+  if(!certs.length){const li=document.createElement('li');li.textContent='هنوز گواهی صادر نشده است.';ul.append(li);return}
+  for(const c of certs){
+    const li=document.createElement('li'),s=document.createElement('span'),row=document.createElement('span');
+    s.textContent=c.name+' · '+c.date;row.className='row';
+    const open=document.createElement('button'),del=document.createElement('button');
+    open.textContent='مشاهده';del.textContent='حذف';del.className='alt';
+    open.onclick=()=>{location.hash=c.id;scrollTo(0,0)};
+    del.onclick=async()=>{
+      if(!del.dataset.sure){del.dataset.sure=1;del.textContent='مطمئنید؟ دوباره بزنید';return}
+      try{await api('delete',{id:c.id});list()}catch(e){$('msg').textContent=e.message}
+    };
+    row.append(open,del);li.append(s,row);ul.append(li);
+  }
+}
+function enter(){isAdmin=true;list();route();chooser()}
+$('login').onsubmit=async e=>{
+  e.preventDefault();$('loginMsg').textContent='';
+  try{await api('login',{password:$('password').value});$('password').value='';enter()}
+  catch(err){$('loginMsg').textContent=err.message}
+};
+$('logout').onclick=async()=>{await api('logout',{});location.reload()};
+
+$('date').value=new Date().toLocaleDateString('fa-IR');
+(async()=>{
+  try{
+    const st=await api('status');
+    if(st.admin)enter();else route();
+  }catch(e){$('login').hidden=false;$('loginMsg').textContent=e.message}
+})();
+})();
+</script>
+
+</body>
+</html>
