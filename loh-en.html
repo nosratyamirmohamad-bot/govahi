@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوح تقدیر | سامانه گواهی</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Poppins:wght@400;600;700&family=Gulzar&family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9edf3;color:#14213d;font:16px/1.8 Vazirmatn,Tahoma,sans-serif}
+main{max-width:980px;margin:auto;padding:16px;display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+section{flex:1 1 320px;min-width:0}
+h1{font:36px/1.8 Gulzar,serif;margin:0}
+label{display:block;margin-top:10px}
+input,textarea,select,button{width:100%;font:inherit;padding:8px 10px;border:1px solid #aab4c5;border-radius:6px;background:#fff;color:inherit}
+button{margin-top:12px;background:#152a5e;color:#fff;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4}
+canvas,#shot{width:100%;height:auto;display:block}
+#view{display:none;max-width:640px;margin:auto;padding:16px;text-align:center}
+</style>
+</head>
+<body>
+<main id="make">
+<section>
+<h1>ساخت لوح تقدیر</h1>
+<label>نام (انگلیسی) <input id="name" dir="auto" value="FULL NAME"></label>
+<label>Born <input id="born" dir="auto" value="1995"></label>
+<label>Nationality <input id="nat" dir="auto" value="IRANIAN"></label>
+<label>درباره اثر <textarea id="text" dir="auto" rows="4">Created with fine pencil work and soft light and shadow, this piece presents a calm vision of beauty and mystery.</textarea></label>
+<label>Awards &amp; achievements <textarea id="awards" dir="auto" rows="6">Holds a Bachelor of Arts degree, specializing in Persian miniature painting. Instructor at an art academy, teaching oil, pencil, watercolor and gouache. Participated in group art exhibitions.</textarea></label>
+<label>وب‌سایت <input id="web" dir="auto" value="www.example.com"></label>
+<label>اینستاگرام <input id="insta" dir="auto" value="@yourgallery"></label>
+<label>تاریخ <input id="date" dir="auto" value="2026"></label>
+<label>عکس <input id="photo" type="file" accept="image/*"></label>
+<label>لوگوی خودتان <input id="logo" type="file" accept="image/*"></label>
+<label>توکن گیت‌هاب (فقط روی همین گوشی می‌ماند) <input id="token" type="password" dir="ltr"></label>
+<button id="issue">ثبت لوح و ساخت QR</button>
+<button id="png" disabled>دانلود تصویر لوح</button>
+<button id="json" disabled>دانلود فایل ثبت (آپلود دستی)</button>
+<p id="msg" role="status"></p>
+</section>
+<section><canvas id="c" width="2480" height="3508"></canvas></section>
+</main>
+<div id="view"><h1 id="vname"></h1><p id="vmsg">در حال دریافت لوح…</p><img id="shot" alt="لوح تقدیر"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+const REPO='nosratyamirmohamad-bot/govahi';
+const BASE=location.protocol==='https:'&&location.hostname.endsWith('github.io')?location.origin+location.pathname:'https://nosratyamirmohamad-bot.github.io/govahi/loh-en.html';
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let id=newId(),img=null,record='';
+const c=$('c'),x=c.getContext('2d');
+x.scale(2,2);
+let logo=null;
+function font(px,w,f='Poppins'){x.font=`${w} ${px}px ${f},Vazirmatn,sans-serif`}
+function put(t,X,y,px,color='#fff',w=400,f,al='center',max=1040){
+  font(px,w,f);x.fillStyle=color;x.textAlign=al;x.direction=/[\u0600-\u06ff]/.test(t)?'rtl':'ltr';x.fillText(t,X,y,max);
+}
+function rows(t,px,max){
+  font(px,400);const out=[];let l='';
+  for(const w of t.split(/\s+/)){const n=l?l+' '+w:w;if(l&&x.measureText(n).width>max){out.push(l);l=w}else l=n}
+  out.push(l);return out;
+}
+function para(t,X,y,max,h,px,al){
+  let r=rows(t,px,max);while(r.length*px*1.6>h&&px>14)r=rows(t,--px,max);
+  r.forEach((v,i)=>put(v,X,y+i*px*1.6,px,'#e8ecf8',400,'Poppins',al,max));
+}
+function box(X,y,w,h,fill){x.beginPath();x.rect(X,y,w,h);if(fill){x.fillStyle=fill;x.fill()}x.stroke()}
+function cover(im,X,y,w,h){
+  const k=Math.max(w/im.width,h/im.height),sw=w/k,sh=h/k;
+  x.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,X,y,w,h);
+}
+function star(X,y,r){
+  x.beginPath();
+  for(let i=0;i<=16;i++){const a=i*Math.PI/8,d=i%2?r*.76:r;x.lineTo(X+d*Math.cos(a),y+d*Math.sin(a))}
+  x.stroke();
+}
+function draw(){
+  const g=x.createLinearGradient(0,0,1240,1754);g.addColorStop(0,'#0a1230');g.addColorStop(.55,'#101f52');g.addColorStop(1,'#070d24');
+  x.fillStyle=g;x.fillRect(0,0,1240,1754);
+  x.lineWidth=1.5;x.strokeStyle='#7f9cff2e';
+  for(let i=0;i<5;i++)for(let j=0;j<5-i;j++){star(i*92,j*92,46);star(1240-i*92,1754-j*92,46)}
+  x.strokeStyle='#8fa6ee';x.lineWidth=2;box(44,44,1152,1666);
+  if(logo){const k=Math.min(150/logo.width,100/logo.height);x.drawImage(logo,80,75,logo.width*k,logo.height*k)}
+  put($('name').value.toUpperCase(),620,235,104,'#fff',700,'Oswald');
+  put('PERSONAL INFORMATION',620,310,38,'#aebcf0',600);
+  x.fillStyle='#ffffff14';x.fillRect(100,380,380,470);
+  if(img)cover(img,100,380,380,470);
+  x.strokeStyle='#cfd9ff';x.lineWidth=4;box(100,380,380,470);
+  [['Born','born',420],['Nationality','nat',475]].forEach(([l,i,y])=>{
+    put(l,540,y,30,'#aebcf0',400,'Poppins','left');put($(i).value,1140,y,30,'#fff',600,'Poppins','right',380)});
+  x.lineWidth=1;x.beginPath();x.moveTo(540,515);x.lineTo(1140,515);x.stroke();
+  para($('text').value,540,575,600,280,30,'left');
+  const q=qrcode(0,'M');q.addData(BASE+'?id='+id);q.make();
+  const n=q.getModuleCount(),m=Math.floor(170/n*2)/2,z=m*n;
+  x.fillStyle='#fff';x.fillRect(100,880,z+28,z+28);x.fillStyle='#0a1230';
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(114+k*m,894+r*m,m,m);
+  put('AWARDS & ACHIEVEMENTS',620,1170,66,'#fff',700,'Poppins');
+  x.strokeStyle='#8f86e8';x.lineWidth=3;box(100,1210,1040,380,'#ffffff12');
+  para($('awards').value,620,1275,940,330,32,'center');
+  put($('web').value,100,1665,26,'#aebcf0',400,'Poppins','left',500);
+  put($('insta').value,1140,1665,26,'#aebcf0',400,'Poppins','right',500);
+}
+function save(blobUrl,name){const a=document.createElement('a');a.href=blobUrl;a.download=name;a.click()}
+function changed(){if(record){id=newId();record='';$('png').disabled=$('json').disabled=true;$('msg').textContent='تغییر دادید؛ دوباره «ثبت لوح» را بزنید.'}draw()}
+
+function small(){const t=document.createElement('canvas');t.width=1240;t.height=1754;t.getContext('2d').drawImage(c,0,0,1240,1754);return t.toDataURL('image/jpeg',.9)}
+async function viewer(v){
+  $('make').style.display='none';$('view').style.display='block';
+  try{
+    if(!/^[a-z0-9]+$/.test(v))throw 0;
+    const r=await fetch('certs/'+v+'.json');if(!r.ok)throw 0;
+    const d=await r.json();
+    if(!d.image.startsWith('data:image/jpeg'))throw 0;
+    $('vname').textContent=d.name;$('shot').src=d.image;
+    $('vmsg').textContent='این لوح در سامانه گواهی ثبت شده است. تاریخ: '+d.date;
+  }catch(e){$('vmsg').textContent='لوحی با این کد پیدا نشد. اگر تازه ثبت شده، دو سه دقیقه دیگر دوباره امتحان کنید.'}
+}
+async function upload(){
+  const token=$('token').value.trim();
+  try{localStorage.setItem('gh',token)}catch(e){}
+  const res=await fetch(`https://api.github.com/repos/${REPO}/contents/certs/${id}.json`,{method:'PUT',
+    headers:{Authorization:'Bearer '+token},
+    body:JSON.stringify({message:'cert '+id,content:btoa(unescape(encodeURIComponent(record)))})});
+  if(!res.ok)throw new Error(res.status);
+}
+$('issue').onclick=async()=>{
+  $('issue').disabled=true;draw();
+  record=JSON.stringify({name:$('name').value,date:$('date').value,image:small()});
+  $('json').disabled=false;
+  if(!$('token').value.trim()){$('msg').textContent='توکن ندارید: فایل ثبت را دانلود و در پوشه certs مخزن آپلود کنید.';$('png').disabled=false}
+  else try{$('msg').textContent='در حال ثبت…';await upload();$('png').disabled=false;$('msg').textContent='ثبت شد. تا چند دقیقه دیگر QR کار می‌کند.'}
+  catch(e){$('msg').textContent='ثبت نشد (خطای '+e.message+'). توکن و دسترسی Contents را بررسی کنید.'}
+  $('issue').disabled=false;
+};
+$('png').onclick=()=>save(c.toDataURL('image/png'),'loh-'+id+'.png');
+$('json').onclick=()=>save(URL.createObjectURL(new Blob([record],{type:'application/json'})),id+'.json');
+
+const q=new URLSearchParams(location.search).get('id');
+if(q)viewer(q);else{
+  try{$('token').value=localStorage.getItem('gh')||''}catch(e){}
+  ['name','born','nat','text','awards','web','insta','date'].forEach(i=>$(i).oninput=changed);
+  $('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{img=im;changed()};im.src=URL.createObjectURL(f)};
+  $('logo').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{logo=im;changed()};im.src=URL.createObjectURL(f)};
+  draw();
+  Promise.all(['700 100px Oswald','400 30px Poppins','600 30px Poppins','700 60px Poppins'].map(f=>document.fonts.load(f))).then(draw,draw);
+}
+</script>
+</body>
+</html>
